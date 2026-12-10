@@ -435,13 +435,52 @@ elif page == "About":
     st.write("Have questions or suggestions? Contact our team.")
 
     st.markdown(
-        "[📧 Email Textly](mailto:YOUR_EMAIL@gmail.com"
+        "[📧 Email Textly](mailto:soniadmalkani@gmail.com"
         "?subject=Textly%20Website%20Enquiry)"
     )
 
 
 # PAYMENT
+
+# PAYMENT
 elif page == "Payment":
+
+    st.header("💳 Textly Payment Portal")
+
+    st.write("Support our platform with a small contribution.")
+
+    amount = st.number_input(
+        "Enter payment amount (₹)",
+        min_value=1,
+        value=1,
+        step=1
+    )
+
+    st.info("Minimum payment amount: ₹1")
+
+    if st.button("Pay Now", type="primary"):
+
+        st.session_state.demo_payment = True
+        st.session_state.payment_amount = amount
+
+    if st.session_state.get("demo_payment", False):
+
+        st.success("Payment Demo Successful!")
+
+        st.write(
+            "Amount: ₹",
+            st.session_state.payment_amount
+        )
+
+        st.write("Transaction ID: TEXTLY-DEMO-2026")
+
+        st.balloons()
+
+        st.caption(
+            "This is a simulated transaction for academic demonstration. "
+            "No actual money has been transferred."
+        )
+
 
     st.header("Support Textly")
 
