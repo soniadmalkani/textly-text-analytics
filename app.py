@@ -2,149 +2,489 @@
 import streamlit as st
 import pandas as pd
 import hashlib
-import re
 import os
+import re
 from collections import Counter
+from datetime import datetime
 
-st.set_page_config(page_title="Textly", page_icon="📊", layout="wide")
+# PAGE SETTINGS
+st.set_page_config(
+    page_title="Textly | Text Analytics",
+    page_icon="📊",
+    layout="wide"
+)
 
-st.title("📊 TEXTLY")
-st.subheader("Turn Words Into Insights")
-
+# DATABASE
 FILE = "users.xlsx"
 
 def get_users():
     if os.path.exists(FILE):
         return pd.read_excel(FILE)
-    return pd.DataFrame(columns=["Name", "Email", "Password"])
+    return pd.DataFrame(
+        columns=["Name", "Email", "Password", "Date"]
+    )
 
 def register(name, email, password):
     df = get_users()
+
     if email.lower() in df["Email"].astype(str).str.lower().values:
         return False
-    new = pd.DataFrame([{
+
+    new_user = pd.DataFrame([{
         "Name": name,
         "Email": email.lower(),
-        "Password": hashlib.sha256(password.encode()).hexdigest()
+        "Password": hashlib.sha256(password.encode()).hexdigest(),
+        "Date": datetime.now().strftime("%d-%m-%Y")
     }])
-    df = pd.concat([df, new], ignore_index=True)
+
+    df = pd.concat([df, new_user], ignore_index=True)
     df.to_excel(FILE, index=False)
     return True
 
-def login(email, password):
+def check_login(email, password):
     df = get_users()
+
     if df.empty:
-        return False
+        return None
+
     hashed = hashlib.sha256(password.encode()).hexdigest()
-    match = df[
-        (df["Email"].str.lower() == email.lower()) &
+
+    user = df[
+        (df["Email"].astype(str).str.lower() == email.lower()) &
         (df["Password"] == hashed)
     ]
-    return not match.empty
 
-menu = st.sidebar.selectbox(
-    "Navigate",
-    ["Home", "Dashboard", "Text Analysis", "Services", "Reports", "About", "Payment"]
-)
+    if not user.empty:
+        return user.iloc[0]["Name"]
 
+    return None
+
+
+# SESSION
 if "logged" not in st.session_state:
     st.session_state.logged = False
 
-if menu == "Home":
-    st.header("Welcome to Textly")
-    st.write("Your simple platform for understanding text data.")
+if "username" not in st.session_state:
+    st.session_state.username = ""
 
-    login_tab, signup_tab = st.tabs(["Login", "Sign Up"])
+if "page" not in st.session_state:
+    st.session_state.page = "Home"
 
-    with login_tab:
-        st.subheader("Login to your account")
-        email = st.text_input("Email", key="login_email")
-        password = st.text_input("Password", type="password", key="login_pass")
 
-        if st.button("Login"):
-            if login(email, password):
+# DESIGN
+st.markdown("""
+<style>
+.stApp {
+    background-color: #f5f7fc;
+}
+.main-title {
+    background: linear-gradient(120deg,#172554,#4f46e5);
+    padding: 35px;
+    border-radius: 18px;
+    color: white;
+    text-align: center;
+}
+.main-title h1 {
+    color: white;
+    font-size: 42px;
+}
+.main-title p {
+    color: white;
+    font-size: 17px;
+}
+div.stButton > button {
+    border-radius: 10px;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+# SIDEBAR
+st.sidebar.title("📊 TEXTLY")
+st.sidebar.caption("Your Text Analytics Platform")
+
+pages = [
+    "Home",
+    "Dashboard",
+    "Text Analysis",
+    "Services",
+    "Reports",
+    "About",
+    "Payment"
+]
+
+if st.session_state.logged:
+    if st.session_state.page == "Home":
+        st.session_state.page = "Dashboard"
+
+    if st.session_state.page not in pages:
+        st.session_state.page = "Dashboard"
+
+    selected_page = st.sidebar.radio(
+        "Navigation",
+        pages,
+        index=pages.index(st.session_state.page)
+    )
+    st.session_state.page = selected_page
+
+    st.sidebar.success(
+        "Logged in as " + str(st.session_state.username)
+    )
+
+    if st.sidebar.button("Logout"):
+        st.session_state.logged = False
+        st.session_state.username = ""
+        st.session_state.page = "Home"
+        st.rerun()
+
+else:
+    st.session_state.page = st.sidebar.radio(
+        "Navigation",
+        pages,
+        index=0
+    )
+
+page = st.session_state.page
+
+
+# HEADER
+st.markdown("""
+<div class="main-title">
+<h1>TEXTLY</h1>
+<p>Turn Words Into Insights.</p>
+<p>Your simple and smart Text Analytics Platform</p>
+</div>
+""", unsafe_allow_html=True)
+
+st.write("")
+
+
+# HOME PAGE
+if page == "Home":
+
+    st.header("Welcome to Textly!")
+    st.write(
+        "Explore the world of text analytics through "
+        "our easy-to-use platform."
+    )
+
+    tab1, tab2 = st.tabs(["Login", "Sign Up"])
+
+    with tab1:
+        st.subheader("Welcome Back!")
+
+        email = st.text_input("Email Address", key="login_email")
+        password = st.text_input(
+            "Password",
+            type="password",
+            key="login_password"
+        )
+
+        if st.button("Login", type="primary"):
+            name = check_login(email, password)
+
+            if name:
                 st.session_state.logged = True
-                st.success("Login successful!")
+                st.session_state.username = name
+                st.session_state.page = "Dashboard"
+                st.rerun()
             else:
-                st.error("Invalid login. Please sign up first.")
+                st.error(
+                    "Incorrect email or password. "
+                    "Please sign up first."
+                )
 
-    with signup_tab:
-        st.subheader("Create a new account")
-        name = st.text_input("Full Name")
-        new_email = st.text_input("Email")
-        new_password = st.text_input("Password", type="password")
-        confirm = st.text_input("Confirm Password", type="password")
+    with tab2:
+        st.subheader("Create Your Account")
 
-        if st.button("Create Account"):
-            if not name or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", new_email):
-                st.error("Enter a valid name and email.")
+        name = st.text_input("Full Name", key="signup_name")
+        new_email = st.text_input(
+            "Email Address",
+            key="signup_email"
+        )
+        new_password = st.text_input(
+            "Create Password",
+            type="password",
+            key="signup_password"
+        )
+        confirm = st.text_input(
+            "Confirm Password",
+            type="password",
+            key="confirm_password"
+        )
+
+        if st.button("Create Account", type="primary"):
+
+            if not name.strip() or not new_email.strip():
+                st.error("Please enter your name and email.")
+
+            elif not re.match(
+                r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+                new_email
+            ):
+                st.error("Please enter a valid email.")
+
             elif len(new_password) < 6:
-                st.error("Password must have at least 6 characters.")
+                st.error("Password must contain at least 6 characters.")
+
             elif new_password != confirm:
                 st.error("Passwords do not match.")
-            elif register(name, new_email, new_password):
-                st.success("Account created! Now login.")
+
+            elif register(name.strip(), new_email, new_password):
+                st.success(
+                    "Account created successfully! "
+                    "Please login now."
+                )
+
             else:
-                st.error("Email already registered.")
+                st.error("This email is already registered.")
 
-elif menu == "About":
-    st.header("About Us")
-    st.write("Textly is a demonstration text analytics platform.")
-    st.write("We help users explore and understand written information.")
-    st.subheader("Contact Us")
-    st.markdown("[Email Textly](mailto:yourteam@example.com?subject=Textly%20Enquiry)")
 
-elif menu == "Payment":
-    st.header("Payment")
-    st.write("Support our project with a minimum contribution of ₹1.")
-    st.info("Connect a real payment gateway to accept payments.")
-    st.link_button("Open Payment Gateway", "https://razorpay.com/payment-links/")
+# DASHBOARD
+elif page == "Dashboard":
 
-elif menu == "Dashboard":
-    if st.session_state.logged:
+    if not st.session_state.logged:
+        st.warning("Please login to access your dashboard.")
+
+    else:
         st.header("Your Dashboard")
-        st.success("Welcome to your Textly workspace!")
+
+        st.subheader(
+            "Welcome, " + str(st.session_state.username) + "!"
+        )
+
+        st.write(
+            "Welcome to your personal Textly workspace. "
+            "Explore the tools available below."
+        )
+
         a, b, c = st.columns(3)
-        a.metric("Documents", "0")
-        b.metric("Words Analysed", "0")
-        c.metric("Reports", "0")
-    else:
-        st.warning("Please login from the Home page.")
 
-elif menu == "Text Analysis":
-    if st.session_state.logged:
-        st.header("Text Analytics Tool")
-        text = st.text_area("Paste your text here")
+        a.metric("Platform", "Textly")
+        b.metric("Analysis Tool", "Available")
+        c.metric("Account Status", "Active")
 
-        if st.button("Analyse Text"):
-            if text.strip():
-                words = re.findall(r"\b\w+\b", text.lower())
-                sentences = [s for s in re.split(r"[.!?]+", text) if s.strip()]
+        st.divider()
 
-                a, b, c = st.columns(3)
-                a.metric("Word Count", len(words))
-                b.metric("Character Count", len(text))
-                c.metric("Sentences", len(sentences))
+        st.subheader("Explore Your Workspace")
 
-                st.subheader("Most Frequent Words")
-                common = Counter(words).most_common(10)
-                if common:
-                    st.bar_chart(pd.DataFrame(common, columns=["Word", "Frequency"]).set_index("Word"))
-            else:
-                st.warning("Please enter some text.")
-    else:
+        x, y = st.columns(2)
+
+        with x:
+            st.info("📊 Text Analysis")
+            st.write("Analyse words, sentences and text frequency.")
+
+        with y:
+            st.info("📁 Reports")
+            st.write("View your report section.")
+
+        x, y = st.columns(2)
+
+        with x:
+            st.info("⚙️ Services")
+            st.write("Explore the services offered by Textly.")
+
+        with y:
+            st.info("💳 Payments")
+            st.write("Visit the payment section.")
+
+
+# TEXT ANALYSIS
+elif page == "Text Analysis":
+
+    if not st.session_state.logged:
         st.warning("Please login first.")
 
-elif menu == "Services":
+    else:
+        st.header("Text Analysis Tool")
+
+        st.write(
+            "Enter any paragraph below to calculate "
+            "basic text statistics."
+        )
+
+        text = st.text_area(
+            "Enter or paste your text here",
+            height=200,
+            placeholder="Start typing your text..."
+        )
+
+        if st.button("Analyse Text", type="primary"):
+
+            if text.strip():
+
+                words = re.findall(r"\b[\w']+\b", text)
+                sentences = [
+                    s for s in re.split(r"[.!?]+", text)
+                    if s.strip()
+                ]
+
+                st.subheader("Analysis Results")
+
+                a, b, c = st.columns(3)
+
+                a.metric("Word Count", len(words))
+                b.metric("Character Count", len(text))
+                c.metric("Sentence Count", len(sentences))
+
+                st.divider()
+
+                st.subheader("Most Frequent Words")
+
+                stopwords = {
+                    "the", "is", "a", "an", "and",
+                    "to", "of", "in", "for", "on",
+                    "are", "was", "with", "this", "that"
+                }
+
+                frequency = Counter(
+                    word.lower()
+                    for word in words
+                    if word.lower() not in stopwords
+                )
+
+                if frequency:
+                    result = pd.DataFrame(
+                        frequency.most_common(10),
+                        columns=["Word", "Frequency"]
+                    )
+
+                    st.bar_chart(
+                        result.set_index("Word")
+                    )
+
+                    st.dataframe(result, use_container_width=True)
+
+                else:
+                    st.info("No frequent words found.")
+
+            else:
+                st.warning("Please enter some text first.")
+
+
+# SERVICES
+elif page == "Services":
+
     st.header("Our Services")
-    st.write("• Text Analysis")
-    st.write("• Word Frequency Analysis")
-    st.write("• Document Insights")
-    st.write("• Data Visualization")
 
-elif menu == "Reports":
-    st.header("Reports")
-    st.info("Your generated reports will appear here.")
+    st.write(
+        "Textly offers simple tools to understand "
+        "and analyse written information."
+    )
 
+    st.subheader("What We Offer")
+
+    st.markdown("""
+    - **Text Analysis:** Analyse written content.
+    - **Word Frequency:** Identify frequently used words.
+    - **Text Statistics:** Calculate word and character counts.
+    - **Data Visualisation:** Present text insights through charts.
+    - **Document Insights:** Understand text patterns.
+    """)
+
+
+# REPORTS
+elif page == "Reports":
+
+    st.header("Reports & Insights")
+
+    st.write(
+        "This section is designed to display "
+        "your text analytics reports."
+    )
+
+    st.info(
+        "No reports generated yet. "
+        "Visit Text Analysis to explore your first analysis."
+    )
+
+    st.subheader("Report Categories")
+
+    st.write("1. Word Frequency Report")
+    st.write("2. Text Statistics Report")
+    st.write("3. Content Analysis Report")
+
+
+# ABOUT
+elif page == "About":
+
+    st.header("About Textly")
+
+    st.write("""
+    Textly is a demonstration platform developed
+    as part of a Text Analytics assignment.
+
+    Our aim is to make text analysis simple and
+    accessible through an interactive website.
+
+    The platform allows users to explore text,
+    calculate statistics and understand word patterns.
+    """)
+
+    st.subheader("Our Mission")
+
+    st.write(
+        "To transform unstructured text into "
+        "meaningful and understandable information."
+    )
+
+    st.divider()
+
+    st.subheader("Contact Us")
+
+    st.write("Have questions or suggestions? Contact our team.")
+
+    st.markdown(
+        "[📧 Email Textly](mailto:YOUR_EMAIL@gmail.com"
+        "?subject=Textly%20Website%20Enquiry)"
+    )
+
+
+# PAYMENT
+elif page == "Payment":
+
+    st.header("Support Textly")
+
+    st.write(
+        "Your contribution helps us improve "
+        "our platform and services."
+    )
+
+    st.metric("Minimum Contribution", "₹1")
+
+    st.divider()
+
+    st.subheader("Make a Payment")
+
+    st.write(
+        "Click below to proceed to the secure payment page."
+    )
+
+    st.info(
+        "The payment button must be connected to "
+        "your own active Razorpay payment link."
+    )
+
+    PAYMENT_LINK = "PASTE_YOUR_RAZORPAY_PAYMENT_LINK_HERE"
+
+    if PAYMENT_LINK.startswith("https://"):
+        st.link_button(
+            "Pay ₹1 or More",
+            PAYMENT_LINK,
+            type="primary"
+        )
+    else:
+        st.warning(
+            "Payment gateway setup pending. "
+            "Please add your Razorpay payment link."
+        )
+
+
+# FOOTER
 st.divider()
-st.caption("Textly | Text Analytics Assignment")
+
+st.markdown(
+    "<center>© 2026 Textly | Text Analytics Platform</center>",
+    unsafe_allow_html=True
+)
+
